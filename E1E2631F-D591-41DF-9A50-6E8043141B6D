@@ -1,0 +1,166 @@
+const d = document;
+let sessionId = localStorage.getItem('natsisa-sessionId');
+let data = Array.isArray(JSON.parse(localStorage.getItem('natsisa-tracker')))
+  ? JSON.parse(localStorage.getItem('natsisa-tracker'))
+  : [];
+
+const key = 'e1e2631f-d591-41df-9a50-6e8043141b6d';
+
+const init = async () => {
+   try {
+        const response = await fetch(`https://channels.natsisa.com/api/tracker/init/${key}?sessionId=${typeof sessionId !== 'undefined' && sessionId !== 'undefined' && sessionId ? sessionId : ''}`);
+    const data = await response.json();
+    sessionId = data.sessionId;
+    localStorage.setItem('natsisa-sessionId', sessionId);
+    }
+    catch (error) {
+        console.error(error);
+        localStorage.removeItem('natsisa-sessionId');
+        init();
+    } 
+};
+
+window.natsisa = window.natsisa || {};
+
+window.natsisa.pushEvent = (eventType, customData = {}) => {
+  const eventData = {
+    timestamp: new Date().toISOString(),
+    url: window.location.href,
+    title: d.title,
+    type: eventType,
+    referrer: document.referrer || null,
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    extras: { ...customData }
+  };
+
+  console.log(`📊 Custom Event (${eventType}):`, eventData);
+  data.push(eventData);
+  localStorage.setItem('natsisa-tracker', JSON.stringify(data));
+  
+  resetInterval();
+};
+
+const sendData = (dataToSend) => {
+  const data = {
+    sessionId,
+    key,
+    data: dataToSend,
+  };
+
+  fetch('https://channels.natsisa.com/api/tracker/log', {
+    method: 'POST',
+    body: JSON.stringify(data),
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+};
+
+const checkAndSendData = () => {
+  const currentData = JSON.parse(localStorage.getItem('natsisa-tracker')) || [];
+
+  if (currentData.length > 3) {
+    sendData(currentData);
+
+    localStorage.setItem('natsisa-tracker', JSON.stringify([]));
+
+    data = [];
+
+    console.log('Veri gönderildi.');
+  } else {
+    //console.log(`📊 Bekleyen veri sayısı: ${currentData.length}/3`);
+  }
+};
+
+let dataCheckInterval = setInterval(checkAndSendData, 10000);
+
+const resetInterval = () => {
+  clearInterval(dataCheckInterval);
+  dataCheckInterval = setInterval(checkAndSendData, 10000);
+  console.log('⏰ Süre sıfırlandı - 10 saniye yeniden başladı');
+};
+
+const collectPageViewData = () => {
+  const pageViewData = {
+    timestamp: new Date().toISOString(),
+    url: window.location.href,
+    title: d.title,
+    type: 'pageView',
+    referrer: document.referrer || null,
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+
+  console.log({ pageViewData });
+  data.push(pageViewData);
+  localStorage.setItem('natsisa-tracker', JSON.stringify(data));
+
+  resetInterval();
+};
+
+const collectClickData = (event) => {
+  const { target } = event;
+
+  const clickData = {
+    timestamp: new Date().toISOString(),
+    type: 'click',
+    title: target?.title || null,
+    textContent: target?.textContent || null,
+    element: target?.tagName?.toLowerCase() || null,
+    href: target?.href || target?.closest('a')?.href || null,
+    url: window.location.href,
+    referrer: document.referrer || null,
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+
+  console.log({ clickData });
+  data.push(clickData);
+  localStorage.setItem('natsisa-tracker', JSON.stringify(data));
+
+  resetInterval();
+};
+
+let scrollSteps = [0.25, 0.5, 0.75, 1.0];
+
+const collectScrollData = () => {
+  const scrollRatio = window.scrollY / (document.body.scrollHeight - window.innerHeight);
+  
+  while (scrollSteps.length && scrollRatio > scrollSteps[0]) {
+    const reached = scrollSteps.shift();
+    
+    const scrollData = {
+      timestamp: new Date().toISOString(),
+      type: 'scroll',
+      url: window.location.href,
+      title: d.title,
+      referrer: document.referrer || null,
+      userAgent: navigator.userAgent,
+      language: navigator.language,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      extras: {
+        scrollPercentage: reached * 100,
+        scrollRatio: scrollRatio
+      }
+    };
+
+    console.log({ scrollData });
+    data.push(scrollData);
+    localStorage.setItem('natsisa-tracker', JSON.stringify(data));
+
+    resetInterval();
+  }
+};
+
+const initTracker = () => {
+  init();
+  collectPageViewData();
+  d.body.addEventListener('click', collectClickData);
+  window.addEventListener('scroll', collectScrollData);
+};
+
+d.addEventListener('DOMContentLoaded', initTracker);
